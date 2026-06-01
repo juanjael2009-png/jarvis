@@ -1,0 +1,14 @@
+# Archivos de voz temporales de Alejandra
+temp_voz_*.mp3
+temp_vision.png
+temp_audio.wav
+temp_loop.wav
+
+# Entorno virtual y carpetas de caché
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.obj
+*.exp
+*.lib
