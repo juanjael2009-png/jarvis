@@ -9,14 +9,17 @@ import webbrowser
 import threading
 import json
 import time
-import subprocess  # 🔥 Indispensable para saltar el aislamiento del venv hacia Windows
-import pygame  # Controla las paradas de audio al milisegundo sin superposiciones
+import subprocess  
+import pygame  
+import pyautogui  # Control de mouse y teclado
 from datetime import datetime
 from google import genai
 from google.genai import types
 from PIL import Image
 
-# Inicializar el mezclador de audio de Pygame de forma segura
+# Configuración de seguridad para PyAutoGUI
+pyautogui.FAILSAFE = True
+
 try:
     pygame.mixer.init()
 except:
@@ -35,14 +38,13 @@ except Exception as e:
     motor_c = None
 
 # =====================================================================
-# 🧠 CONFIGURACIÓN INTELIGENCIA ARTIFICIAL & API KEYS ORIGINALES
+# 🧠 CONFIGURACIÓN IA & API KEYS ORIGINALES
 # =====================================================================
-# Tus 4 llaves en el orden exacto de tu bloc de notas
 API_KEYS = [
-"AQ.Ab8RN6JqUNdos4uPE8CFHESiYf6UzHGc-Yxc_FWaXmUqD3M84A",
-"AQ.Ab8RN6LRj2tBdGdJR8WczMHibrtEMKlEBhACaAETY6ekbD3LhQ",
-"AQ.Ab8RN6Iwd8qN9NJ7vWtxhIvnUnSXHyLnCkwOmh5J9ROl4wBIKA",
-"AQ.Ab8RN6L9rDs9So-Nr46Qa4PRgEUKYtY6u16RwpMWnrkJTa79Rw"
+    "AQ.Ab8RN6JqUNdos4uPE8CFHESiYf6UzHGc-Yxc_FWaXmUqD3M84A",
+    "AQ.Ab8RN6LRj2tBdGdJR8WczMHibrtEMKlEBhACaAETY6ekbD3LhQ",
+    "AQ.Ab8RN6Iwd8qN9NJ7vWtxhIvnUnSXHyLnCkwOmh5J9ROl4wBIKA",
+    "AQ.Ab8RN6L9rDs9So-Nr46Qa4PRgEUKYtY6u16RwpMWnrkJTa79Rw"
 ]
 indice_llave_actual = 0
 
@@ -57,7 +59,6 @@ PERSONALIDAD_ALEJANDRA = (
     "pero dale rienda suelta a tu personalidad elocuente y juguetona. ¡Habla en español latino con ondita!"
 )
 
-# Estructura unificada para acelerar la velocidad del bot a la mitad de tiempo
 PROMPT_UNIFICADO_SISTEMA = (
     f"{PERSONALIDAD_ALEJANDRA}\n\n"
     "IMPORTANTE: Analizarás lo que dice el usuario y responderás EXCLUSIVAMENTE con un formato JSON plano válido. "
@@ -82,28 +83,18 @@ configuracion_chat = types.GenerateContentConfig(
     temperature=1.2
 )
 
-# Inicialización limpia obligatoria para evitar fallos de backend
 chat_ia = cliente.chats.create(model="gemini-2.5-flash", config=configuracion_chat, history=[])
 
-# =====================================================================
-# 🔄 SISTEMA DE ROTACIÓN EN CALIENTE AUTOMÁTICO
-# =====================================================================
 def rotar_api_key_en_caliente():
     global cliente, chat_ia, indice_llave_actual
     llave_anterior = indice_llave_actual + 1
     indice_llave_actual = (indice_llave_actual + 1) % len(API_KEYS)
     nueva_llave = API_KEYS[indice_llave_actual]
-    
     cliente = genai.Client(api_key=nueva_llave)
-    print(f"\n🔄 [SISTEMA] ¡Llave #{llave_anterior} saturada! Saltando automáticamente a la API Key #{indice_llave_actual + 1}.")
-    
+    print(f"\n🔄 [SISTEMA] ¡Llave #{llave_anterior} saturada! Saltando a la API Key #{indice_llave_actual + 1}.")
     try:
         historial_previo = chat_ia.get_history()
-        chat_ia = cliente.chats.create(
-            model="gemini-2.5-flash",
-            config=configuracion_chat,
-            history=historial_previo
-        )
+        chat_ia = cliente.chats.create(model="gemini-2.5-flash", config=configuracion_chat, history=historial_previo)
     except:
         chat_ia = cliente.chats.create(model="gemini-2.5-flash", config=configuracion_chat, history=[])
 
@@ -122,7 +113,7 @@ SALUDO_FALLBACK = "¡Control absoluto encendido, mi rey! Ya regresó tu consenti
 DESPADIDA_FALLBACK = "¡Cámara, jefe! Me voy a echar la hueva un rato, ahí me buscas si me extrañas."
 
 # =====================================================================
-# 🛠️ FUNCIONES DE SISTEMA
+# 🛠️ FUNCIONES DE SISTEMA & PANTALLA
 # =====================================================================
 def vaciar_papelera_y_capturas():
     try:
@@ -147,20 +138,28 @@ def gestionar_contacto_whatsapp(nombre_dicho):
     except:
         return "Hubo un problema al enlazar con WhatsApp, mi rey."
 
-def analizar_mi_pantalla(pregunta_usuario):
+def analizar_mi_pantalla(pregunta_usuario, modo_click=False):
     global cliente
     ruta_temporal = "temp_vision.png"
     try:
-        import pyautogui
-        # Toma la captura de la pantalla actual donde está la hora o tu info
+        ancho_pantalla, alto_pantalla = pyautogui.size()
         pyautogui.screenshot().save(ruta_temporal)
         imagen_pil = Image.open(ruta_temporal)
         
-        instruccion_vision = (
-            f"{PERSONALIDAD_ALEJANDRA}\n\n"
-            f"Estás viendo la pantalla en tiempo real del usuario. Responde de forma natural, muy directa, elocuente y coqueta a: '{pregunta_usuario}'. "
-            "Si te pide la hora, mira el reloj digital que está abajo a la derecha de la barra de tareas de Windows y dile exactamente el tiempo que ves junto con el día y año si aparece ahí."
-        )
+        if modo_click:
+            instruccion_vision = (
+                f"Estás viendo la pantalla del usuario que tiene una resolución de {ancho_pantalla}x{alto_pantalla}.\n"
+                f"El usuario quiere interactuar con: '{pregunta_usuario}'.\n"
+                "Debes analizar la imagen y responder EXCLUSIVAMENTE con un JSON plano que contenga las coordenadas X e Y aproximadas del centro de ese elemento para poder hacerle click.\n"
+                "Usa este formato estricto sin texto adicional:\n"
+                "{\"x\": 500, \"y\": 400, \"encontrado\": true, \"mensaje\": \"Dile al usuario qué vas a cliquear con tu carisma de Alejandra\"}"
+            )
+        else:
+            instruccion_vision = (
+                f"{PERSONALIDAD_ALEJANDRA}\n\n"
+                f"Estás viendo la pantalla en tiempo real del usuario. Responde de forma natural, elocuente y coqueta a: '{pregunta_usuario}'."
+            )
+            
         respuesta = cliente.models.generate_content(
             model="gemini-2.5-flash",
             contents=[imagen_pil, instruccion_vision]
@@ -169,17 +168,14 @@ def analizar_mi_pantalla(pregunta_usuario):
     except Exception as e:
         if "429" in str(e) or "quota" in str(e).lower():
             rotar_api_key_en_caliente()
-        return "Mis ojos ópticos parpadearon. ¿Me repites lo que querías que viera, guapo?"
+        return None
     finally:
-        # Borrado en caliente automático garantizado
         if os.path.exists(ruta_temporal):
-            try:
-                os.remove(ruta_temporal)
-            except:
-                pass
+            try: os.remove(ruta_temporal)
+            except: pass
 
 # =====================================================================
-# 🔊 AUDIO CONTROLADO (FRENADO INMEDIATO)
+# 🔊 AUDIO CONTROLADO
 # =====================================================================
 def registrar_estado_interfaz(interfaz, estado_orbe):
     target = interfaz if interfaz else interfaz_global
@@ -197,17 +193,13 @@ def detener_audio_inmediatamente():
         pass
     reproduciendo_audio = False
     if archivo_audio_actual and os.path.exists(archivo_audio_actual):
-        try:
-            os.remove(archivo_audio_actual)
-        except:
-            pass
+        try: os.remove(archivo_audio_actual)
+        except: pass
         archivo_audio_actual = None
 
 def hablar(texto, interfaz=None):
     global reproduciendo_audio, archivo_audio_actual
-    
     detener_audio_inmediatamente()
-    
     print(f"ALEJANDRA: {texto}")
     archivo_audio_actual = f"temp_voz_{int(datetime.now().timestamp())}.mp3"
     
@@ -270,7 +262,7 @@ def capturar_audio(interfaz=None):
     return np.concatenate(audio_acumulado, axis=0)
 
 # =====================================================================
-# 🔄 BUCLE CENTRAL OPTIMIZADO PARA ENTORNOS VIRTUALES (VENV)
+# 🔄 BUCLE CENTRAL DE CONTROL TOTAL
 # =====================================================================
 def iniciar_asistente(interfaz_grafica=None):
     global tema_en_pausa, chat_ia, interfaz_global, modo_conversacion
@@ -289,8 +281,7 @@ def iniciar_asistente(interfaz_grafica=None):
                 registrar_estado_interfaz(interfaz_grafica, "reposo")
                 
             audio_completo = capturar_audio(interfaz_grafica)
-            if audio_completo is None:
-                continue
+            if audio_completo is None: continue
                 
             audio_data = sr.AudioData(audio_completo.tobytes(), 16000, 2)
             comando = reconocedor.recognize_google(audio_data, language="es-MX").lower()
@@ -305,6 +296,24 @@ def iniciar_asistente(interfaz_grafica=None):
                     continue
                     
             if modo_conversacion:
+                # 🛑 COMANDOS DE PAUSA INTELIGENTE (MANTIENE SESIÓN)
+                if any(p in comando for p in ["espera", "pausa", "aguanta"]):
+                    registrar_estado_interfaz(interfaz_grafica, "reposo")
+                    detener_audio_inmediatamente()
+                    hablar("Va, me quedo quieta, mi rey. En cuanto me hables sigo con lo nuestro.", interfaz_grafica)
+                    modo_conversacion = True 
+                    continue
+
+                # ⏩ COMANDOS DE CONTINUACIÓN AUTOMÁTICA
+                if any(p in comando for p in ["continúa", "prosigue", "sigue"]):
+                    registrar_estado_interfaz(interfaz_grafica, "pensando")
+                    if tema_en_pausa:
+                        hablar(f"Arre, nos quedamos en {tema_en_pausa}. ¿Qué más ocupas de eso, guapo?", interfaz_grafica)
+                    else:
+                        hablar("Dime en qué me quedé, mi rey, porque traemos la mente despejada.", interfaz_grafica)
+                    continue
+
+                # 🚪 APAGADO O CIERRE COMPLETO
                 if any(p in comando for p in ["adiós", "apágate", "cállate", "silencio", "detente"]):
                     registrar_estado_interfaz(interfaz_grafica, "pensando")
                     detener_audio_inmediatamente()
@@ -312,52 +321,116 @@ def iniciar_asistente(interfaz_grafica=None):
                     modo_conversacion = False
                     continue
 
-                # -----------------------------------------------------------------
-                # 🚀 INTERCEPTORES AUTOMÁTICOS QUE EVITAN RESTRICCIONES DE VENV
-                # -----------------------------------------------------------------
-                
-                # 1. Ejecución forzada de Google Chrome Real desde el venv
-                if "chrome" in comando or "crome" in comando:
+                # =====================================================================
+                # 🌐 ATAJOS: NAVEGACIÓN Y "ABRE..."
+                # =====================================================================
+                if comando.startswith("abre ") or comando.startswith("abrir "):
                     registrar_estado_interfaz(interfaz_grafica, "pensando")
-                    hablar("Abriendo Google Chrome a la velocidad de la luz, mi rey.", interfaz_grafica)
-                    subprocess.Popen("start chrome", shell=True)
+                    objetivo = comando.replace("abrir ", "").replace("abre ", "").strip()
+                    
+                    if any(p in objetivo for p in ["escuela", "colegio", "cbtis"]):
+                        hablar("Abriendo tu perfil escolar, jefe. ¡Mucho éxito!", interfaz_grafica)
+                        subprocess.Popen('start chrome --profile-directory="Profile 1"', shell=True)
+                        
+                    elif "minecraft" in objetivo or "juego" in objetivo:
+                        hablar("Abriendo el perfil de Minecraft, mi rey. ¡A viciar sabroso!", interfaz_grafica)
+                        subprocess.Popen('start chrome --profile-directory="Profile 2"', shell=True)
+                        
+                    elif "chrome" in objetivo or "crome" in objetivo or "navegador" in objetivo:
+                        hablar("Abriendo tu Chrome principal en caliente, Juan.", interfaz_grafica)
+                        subprocess.Popen('start chrome --profile-directory="Default"', shell=True)
+                        
+                    elif "google" in objetivo:
+                        hablar("Abriendo la web de Google, mi rey.", interfaz_grafica)
+                        webbrowser.open("https://www.google.com")
+                        
+                    elif "whatsapp" in objetivo or "guasap" in objetivo:
+                        hablar(gestionar_contacto_whatsapp(""), interfaz_grafica)
+                        
+                    else:
+                        hablar(f"Buscando cómo abrir {objetivo} en tu sistema, jefe.", interfaz_grafica)
+                        try: chat_ia.send_message(comando)
+                        except: pass
                     continue
 
-                # 2. Comando para la web de Google
-                if "abre google" in comando or "abrir google" in comando:
+                # =====================================================================
+                # 🎛️ ATAJOS EXCLUSIVOS DE MOUSE Y TECLADO
+                # =====================================================================
+                if comando in ["baja", "bajar", "baja la página", "scrollear abajo"]:
                     registrar_estado_interfaz(interfaz_grafica, "pensando")
-                    hablar("Abriendo la web de Google en caliente, mi rey.", interfaz_grafica)
-                    webbrowser.open("https://www.google.com")
+                    pyautogui.scroll(-800)
                     continue
 
-                # 3. Ejecución forzada de WhatsApp
-                if "whatsapp" in comando or "guasap" in comando:
+                if comando in ["sube", "subir", "sube la página", "scrollear arriba"]:
                     registrar_estado_interfaz(interfaz_grafica, "pensando")
-                    hablar(gestionar_contacto_whatsapp(""), interfaz_grafica)
+                    pyautogui.scroll(800)
                     continue
 
-                # 4. Interceptor de la Hora (Con captura de pantalla)
+                if any(p in comando for p in ["pestaña nueva", "abre pestaña"]):
+                    registrar_estado_interfaz(interfaz_grafica, "pensando")
+                    pyautogui.hotkey('ctrl', 't')
+                    continue
+
+                if any(p in comando for p in ["cierra pestaña", "quita pestaña"]):
+                    registrar_estado_interfaz(interfaz_grafica, "pensando")
+                    pyautogui.hotkey('ctrl', 'w')
+                    continue
+
+                if any(p in comando for p in ["cambia cuenta", "cambiar cuenta", "perfiles", "cambiar usuario"]):
+                    registrar_estado_interfaz(interfaz_grafica, "pensando")
+                    hablar("Desplegando el menú de cuentas de Chrome, jefe.", interfaz_grafica)
+                    pyautogui.hotkey('ctrl', 'shift', 'm')
+                    continue
+
+                # =====================================================================
+                # 👁️ ATAJOS: VISIÓN INTELIGENTE & CLICS DE MOUSE AUTOMÁTICOS
+                # =====================================================================
+                if comando.startswith("busca en la pantalla ") or "encuentra en la pantalla" in comando:
+                    registrar_estado_interfaz(interfaz_grafica, "pensando")
+                    elemento = comando.replace("busca en la pantalla ", "").replace("encuentra en la pantalla", "").strip()
+                    if elemento:
+                        hablar("Analizando visualmente el objetivo. No muevas el mouse, mi rey.", interfaz_grafica)
+                        json_coordenadas = analizar_mi_pantalla(elemento, modo_click=True)
+                        
+                        try:
+                            texto_limpio = json_coordenadas.replace("```json", "").replace("```", "").strip()
+                            data_click = json.loads(texto_limpio)
+                            
+                            if data_click.get("encontrado", False):
+                                target_x = data_click.get("x")
+                                target_y = data_click.get("y")
+                                msg = data_click.get("mensaje", "¡Ahí le voy, mi rey!")
+                                
+                                hablar(msg, interfaz_grafica)
+                                pyautogui.moveTo(target_x, target_y, duration=0.8, tween=pyautogui.easeOutQuad)
+                                pyautogui.click()
+                            else:
+                                hablar(f"Mis ojos ópticos no alcanzaron a distinguir '{elemento}' en tu pantalla, guapo.", interfaz_grafica)
+                        except:
+                            hablar("Se me borró la imagen de la mente, repíteme la orden, mi rey.", interfaz_grafica)
+                    else:
+                        hablar("Dime qué quieres que busque y cliquee, jefe.", interfaz_grafica)
+                    continue
+
+                if any(p in comando for p in ["analiza esto", "qué estoy viendo", "mira mi pantalla"]):
+                    registrar_estado_interfaz(interfaz_grafica, "pensando")
+                    hablar("A ver mi rey, deja le echo un ojo clínico a tu pantalla...", interfaz_grafica)
+                    resultado_vision = analizar_mi_pantalla("Haz un desglose elocuente, carismático y rápido de qué aplicación o página tengo abierta en este momento.")
+                    tema_en_pausa = "el análisis de tu pantalla"
+                    hablar(resultado_vision, interfaz_grafica)
+                    continue
+
                 if any(p in comando for p in ["qué hora es", "dime la hora", "dame la hora", "reloj"]):
                     registrar_estado_interfaz(interfaz_grafica, "pensando")
-                    hablar("A ver, deja le echo un ojo a tu reloj, mi rey.", interfaz_grafica)
+                    hablar("A ver, dejas reviso tu reloj, mi rey.", interfaz_grafica)
                     resultado_hora = analizar_mi_pantalla("Dime qué hora marca exactamente el reloj digital de tu barra de tareas.")
                     hablar(resultado_hora, interfaz_grafica)
                     continue
 
-                # 5. Interceptor de Resúmenes (Para cuando te dé flojera leer)
-                if any(p in comando for p in ["hazme un resumen", "léeme esto", "mira mi pantalla", "qué hay aquí"]):
-                    registrar_estado_interfaz(interfaz_grafica, "pensando")
-                    hablar("Analizando tu pantalla en un pispás. Dame un parpadeo.", interfaz_grafica)
-                    resultado_resumen = analizar_mi_pantalla("Haz un resumen claro, carismático y súper rápido de leer de la información o ventana principal abierta.")
-                    tema_en_pausa = "el resumen de tu pantalla"
-                    hablar(resultado_resumen, interfaz_grafica)
-                    continue
-
-                # -----------------------------------------------------------------
-                # 🧠 CONSULTA GENERAL INTELIGENCIA ARTIFICIAL (Charla casual)
-                # -----------------------------------------------------------------
+                # =====================================================================
+                # 🧠 PROCESAMIENTO GENERAL CON GEMINI (JSON)
+                # =====================================================================
                 registrar_estado_interfaz(interfaz_grafica, "pensando")
-                
                 try:
                     respuesta = chat_ia.send_message(comando).text.strip()
                     texto_limpio = respuesta.replace("```json", "").replace("```", "").strip()
@@ -394,7 +467,6 @@ def iniciar_asistente(interfaz_grafica=None):
                     
                 elif accion == "CERRAR_VENTANA":
                     hablar(respuesta_voz if respuesta_voz else "Hecho jefe, ventana borrada.", interfaz_grafica)
-                    import pyautogui
                     pyautogui.hotkey('alt', 'f4')
                     
                 elif accion == "REGRESAR_TEMA":
@@ -442,4 +514,5 @@ def enviar_texto_manual(texto_usuario, interfaz_grafica=None):
     registrar_estado_interfaz(interfaz_grafica, "reposo")
 
 if __name__ == "__main__":
+    print("-> Ejecutando jarvis en modo solitario.")
     iniciar_asistente()
